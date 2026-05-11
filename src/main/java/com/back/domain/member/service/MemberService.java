@@ -1,0 +1,33 @@
+package com.back.domain.member.service;
+
+import com.back.domain.member.entity.Member;
+import com.back.domain.member.repository.MemberRepository;
+import jakarta.validation.constraints.NotBlank;
+import jakarta.validation.constraints.Size;
+import lombok.RequiredArgsConstructor;
+import org.springframework.security.crypto.bcrypt.BCryptPasswordEncoder;
+import org.springframework.stereotype.Service;
+
+import java.util.Optional;
+
+@RequiredArgsConstructor
+@Service
+public class MemberService {
+    private final MemberRepository memberRepository;
+
+    public long count() {
+        return memberRepository.count();
+    }
+
+    public Member create(String username, String password, String email) {
+        BCryptPasswordEncoder passwordEncoder = new BCryptPasswordEncoder();
+
+        Member member = new Member(username, passwordEncoder.encode(password), email);
+
+        return this.memberRepository.save(member);
+    }
+
+    public Optional findByUsername(String username) {
+        return memberRepository.findByUsername(username);
+    }
+}
