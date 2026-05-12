@@ -28,7 +28,20 @@ public class SecurityConfig {
                 .headers(headers -> headers
                         // H2 콘솔은 frame 사용 → sameOrigin 허용
                         .frameOptions(frame -> frame.sameOrigin())
+                ).formLogin(
+                        form -> form
+                                .loginPage("/members/login")
+                                .defaultSuccessUrl("/posts/list", true)
+                ).logout(
+                        logout -> logout
+                                .logoutUrl("/members/logout")
+                                .logoutSuccessUrl("/members/login")
                 );
         return http.build();
+    }
+
+    @Bean
+    public BCryptPasswordEncoder passwordEncoder() {
+        return new BCryptPasswordEncoder();
     }
 }

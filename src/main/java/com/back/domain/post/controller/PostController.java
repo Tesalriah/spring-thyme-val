@@ -1,5 +1,9 @@
 package com.back.domain.post.controller;
 
+import com.back.domain.member.entity.Member;
+import com.back.domain.member.service.MemberService;
+import com.back.domain.post.dto.ModifyForm;
+import com.back.domain.post.dto.WriteForm;
 import com.back.domain.post.entity.Post;
 import com.back.domain.post.service.PostService;
 import jakarta.validation.Valid;
@@ -8,6 +12,8 @@ import jakarta.validation.constraints.Size;
 import lombok.AllArgsConstructor;
 import lombok.Getter;
 import lombok.RequiredArgsConstructor;
+import lombok.Setter;
+import org.springframework.security.access.prepost.PreAuthorize;
 import org.springframework.stereotype.Controller;
 import org.springframework.transaction.annotation.Transactional;
 import org.springframework.ui.Model;
@@ -15,6 +21,7 @@ import org.springframework.validation.BindingResult;
 import org.springframework.validation.FieldError;
 import org.springframework.web.bind.annotation.*;
 
+import java.security.Principal;
 import java.util.List;
 import java.util.stream.Collectors;
 
@@ -23,34 +30,26 @@ import java.util.stream.Collectors;
 @RequestMapping("/posts")
 public class PostController {
     private final PostService postService;
+    private final MemberService memberService;
 
     @GetMapping("/write")
     public String showWrite(@ModelAttribute("form") WriteForm writeForm) {
         return "post/post/write";
     }
 
-    @AllArgsConstructor
-    @Getter
-    public static class WriteForm {
-        @NotBlank(message = "제목을 입력해주세요.")
-        @Size(min = 2, max = 20, message = "제목은 2 ~ 10 자 이내로 입력해주세요.")
-        String title;
-
-        @NotBlank(message = "내용을 입력해주세요.")
-        @Size(min = 2, max = 100, message = "내용은 2 ~ 100 자 이내로 입력해주세요.")
-        String content;
-    }
-
     @PostMapping("/write")
     @Transactional
     public String write(
-            @ModelAttribute("form") @Valid WriteForm writeForm, BindingResult bindingResult, Model model
+            @ModelAttribute("form") @Valid WriteForm writeForm, BindingResult bindingResult, Model model, Principal principal
     ) {
         if(bindingResult.hasErrors()){
             return "post/post/write";
         }
 
-        Post post = postService.write(writeForm.getTitle(), writeForm.getContent());
+        String username = principal.getName();
+        Member member = memberService.findByUsername(username);
+
+        Post post = postService.write(member, writeForm.title(), writeForm.content());
 
         model.addAttribute(post);
 
@@ -73,5 +72,57 @@ public class PostController {
         model.addAttribute("posts", posts);
 
         return "post/post/list";
+    }
+
+    @PreAuthorize("isAuthenticated()")
+    @Transactional
+    @PostMapping("/delete/{id}")
+    public String delete(@PathVariable Integer id, Principal principal) {
+        Post post = postService.findById(id);
+
+        // 로그인 사용자가 작성자와 같은 유저인지 검증
+        if(!post.getAuthor().getUsername().equals(principal.getName())){
+            throw new RuntimeException("삭제 권한이 없습니다.");
+        }
+
+        postService.delete(post);
+
+        return "redirect:/posts/list";
+    }
+
+    @PreAuthorize("isAuthenticated()")
+    @GetMapping("/modify/{id}")
+    public String showModify(@PathVariable Integer id, Model model, Principal principal) {
+        Post post = postService.findById(id);
+
+        if(!post.getAuthor().getUsername().equals(principal.getName())){
+            throw new RuntimeException("삭제 권한이 없습니다.");
+        }
+
+        ModifyForm modifyForm = new ModifyForm(post.getTitle(), post.getContent());
+
+        model.addAttribute(modifyForm);
+        model.addAttribute("id", id);
+
+        return "post/post/modify";
+    }
+
+    @Transactional
+    @PreAuthorize("isAuthenticated()")
+    @PostMapping("/modify/{id}")
+    public String modify(@PathVariable Integer id, @Valid ModifyForm modifyForm, BindingResult bindingResult, Principal principal) {
+        if (bindingResult.hasErrors()) {
+            return "post/posts/modify";
+        }
+
+        Post post = postService.findById(id);
+
+        if (!post.getAuthor().getUsername().equals(principal.getName())) {
+            throw new RuntimeException("수정 권한이 없습니다.");
+        }
+
+        postService.modify(post, modifyForm.title(), modifyForm.content());
+
+        return "redirect:/posts/detail/" + id;
     }
 }
